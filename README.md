@@ -3,7 +3,7 @@
 **Monitoramento e segurança de usina solar com edge computing.**
 Gateway industrial lê o inversor via Modbus, detecta falhas e intrusões na borda e envia tudo para a nuvem por MQTT, sem perder dados quando o 4G cai.
 
-![CI](https://github.com/SEU_USUARIO/usina-vigiada/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/Peroba-7/usina-vigiada/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -58,7 +58,7 @@ flowchart LR
 Pré-requisito: Docker com Docker Compose.
 
 ```bash
-git clone https://github.com/SEU_USUARIO/usina-vigiada.git
+git clone https://github.com/Peroba-7/usina-vigiada.git
 cd usina-vigiada
 cp .env.example .env
 docker compose up --build

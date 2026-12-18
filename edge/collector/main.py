@@ -109,6 +109,7 @@ async def run() -> None:
 
     while True:
         started = time.monotonic()
+        queued = 0  # mensagens geradas neste ciclo
         try:
             if not modbus.connected:
                 await modbus.connect()
@@ -118,18 +119,20 @@ async def run() -> None:
                 raise OSError(f"resposta Modbus com erro: {hr} / {di}")
             now = time.time()
             pub.enqueue(tel_topic, telemetry_payload(site, device, hr.registers, now))
+            queued += 1
             current_di = list(di.bits[:DI_COUNT])
             for event in security_events(site, prev_di, current_di, now):
                 log.warning("evento de segurança: %s", event["type"])
                 pub.enqueue(sec_topic, event)
+                queued += 1
             prev_di = current_di
         except Exception as exc:  # noqa: BLE001 - o coletor nunca pode morrer
             log.error("falha na leitura Modbus: %s", exc)
             modbus.close()
 
         sent = pub.flush()
-        if sent > 1:
-            log.info("fila offline descarregada: %d mensagens", sent)
+        if sent > queued:  # saiu mais do que o ciclo gerou: havia atraso acumulado
+            log.info("rede de volta: fila offline descarregada (%d mensagens)", sent)
         elif len(buffer):
             log.debug("%d mensagens aguardando rede", len(buffer))
 
