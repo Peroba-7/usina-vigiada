@@ -1,0 +1,50 @@
+# Sobe o demo completo com um comando:  docker compose up --build
+# Dashboard: http://localhost:8000   |   API docs: http://localhost:8000/docs
+
+services:
+  mqtt:
+    image: eclipse-mosquitto:2
+    ports: ["1883:1883"]
+    volumes:
+      - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt-data:/mosquitto/data
+
+  # Faz o papel do inversor solar ligado na RS485/Ethernet do gateway
+  inverter-sim:
+    build: { context: ., dockerfile: simulators/Dockerfile }
+    environment:
+      SIM_SPEED: ${SIM_SPEED:-10}
+      SIM_START_HOUR: ${SIM_START_HOUR:-6}
+      SIM_INTRUSION_PROB: ${SIM_INTRUSION_PROB:-0.01}
+    ports: ["5020:5020"]
+
+  # Roda no gateway (EG5120) em produção
+  edge:
+    build: { context: ., dockerfile: edge/Dockerfile }
+    depends_on: [mqtt, inverter-sim]
+    environment:
+      SITE_ID: ${SITE_ID:-demo-01}
+      MODBUS_HOST: inverter-sim
+      MODBUS_PORT: 5020
+      MQTT_HOST: mqtt
+      POLL_INTERVAL_S: ${POLL_INTERVAL_S:-2}
+    volumes: [edge-data:/data]
+    restart: unless-stopped
+
+  # Roda na nuvem
+  api:
+    build: { context: ., dockerfile: cloud/Dockerfile }
+    depends_on: [mqtt]
+    environment:
+      MQTT_HOST: mqtt
+      DB_PATH: /data/usina.db
+    ports: ["8000:8000"]
+    volumes:
+      - api-data:/data
+      - ./dashboard:/app/dashboard:ro   # editar o front sem rebuild
+    restart: unless-stopped
+
+volumes:
+  mqtt-data:
+  edge-data:
+  api-data:

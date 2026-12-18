@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usina Vigiada</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<style>
+  :root { --bg:#0f1419; --card:#1a2129; --fg:#e6e9ec; --muted:#8a96a3; --ok:#3fb950; --warn:#d29922; --crit:#f85149; --sun:#f0a500; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:16px 24px; display:flex; align-items:center; gap:12px; border-bottom:1px solid #2a333d; }
+  header h1 { font-size:18px; margin:0; }
+  .pill { font-size:12px; padding:2px 10px; border-radius:99px; background:#2a333d; color:var(--muted); }
+  .pill.online { background:#1d3b26; color:var(--ok); }
+  .pill.offline { background:#4a1f1f; color:var(--crit); }
+  main { padding:24px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); }
+  .card { background:var(--card); border-radius:10px; padding:16px; }
+  .card .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+  .card .value { font-size:26px; font-weight:600; margin-top:6px; font-variant-numeric:tabular-nums; }
+  .wide { grid-column:1/-1; }
+  .alert { padding:8px 0; border-bottom:1px solid #2a333d; display:flex; gap:10px; font-size:14px; }
+  .alert time { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .sev-critical { color:var(--crit); } .sev-warning { color:var(--warn); } .sev-info { color:var(--ok); }
+</style>
+</head>
+<body>
+<header><h1>☀️ Usina Vigiada</h1><span id="site" class="pill">demo-01</span><span id="gw" class="pill">gateway: ?</span></header>
+<main>
+  <div class="card"><div class="label">Potência AC</div><div class="value" id="power">–</div></div>
+  <div class="card"><div class="label">Energia hoje</div><div class="value" id="energy">–</div></div>
+  <div class="card"><div class="label">Temperatura</div><div class="value" id="temp">–</div></div>
+  <div class="card"><div class="label">Status</div><div class="value" id="status">–</div></div>
+  <div class="card wide"><canvas id="chart" height="90"></canvas></div>
+  <div class="card wide"><div class="label">Alertas</div><div id="alerts"></div></div>
+</main>
+<script>
+const params = new URLSearchParams(location.search);
+const SITE = params.get("site") || "demo-01";
+const WINDOW_MIN = Number(params.get("minutes")) || 5;
+document.getElementById("site").textContent = SITE;
+const chart = new Chart(document.getElementById("chart"), {
+  type: "line",
+  data: { labels: [], datasets: [{ label: "Potência (W)", data: [], borderColor: "#f0a500",
+          backgroundColor: "rgba(240,165,0,.15)", fill: true, pointRadius: 0, tension: .3 }] },
+  options: { animation: false, scales: { x: { ticks: { color: "#8a96a3", maxTicksLimit: 8 } },
+             y: { beginAtZero: true, ticks: { color: "#8a96a3" } } },
+             plugins: { legend: { labels: { color: "#e6e9ec" } } } }
+});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtTime = ts => new Date(ts * 1000).toLocaleTimeString("pt-BR");
+async function refresh() {
+  try {
+    const [st, tel, al] = await Promise.all([
+      fetch(`/sites/${SITE}/status`).then(r => r.ok ? r.json() : null),
+      fetch(`/sites/${SITE}/telemetry?minutes=${WINDOW_MIN}`).then(r => r.json()),
+      fetch(`/sites/${SITE}/alerts?limit=10`).then(r => r.json()),
+    ]);
+    if (st) {
+      const l = st.latest;
+      document.getElementById("power").textContent = `${l.ac_power_w} W`;
+      document.getElementById("energy").textContent = `${(l.energy_today_wh / 1000).toFixed(2)} kWh`;
+      document.getElementById("temp").textContent = `${l.temperature_c.toFixed(1)} °C`;
+      const s = document.getElementById("status");
+      s.textContent = l.status === "FAULT" ? `FALHA` : l.status === "GENERATING" ? "Gerando" : "Standby";
+      s.style.color = l.status === "FAULT" ? "var(--crit)" : "var(--fg)";
+      const gw = document.getElementById("gw");
+      gw.textContent = `gateway: ${st.gateway}`; gw.className = `pill ${st.gateway}`;
+    }
+    chart.data.labels = tel.map(t => fmtTime(t.ts));
+    chart.data.datasets[0].data = tel.map(t => t.ac_power_w);
+    chart.update();
+    document.getElementById("alerts").innerHTML = al.length ? al.map(a =>
+      `<div class="alert"><time>${fmtTime(a.ts)}</time><b class="sev-${esc(a.severity)}">${esc(a.severity)}</b><span>${esc(a.message)}</span></div>`
+    ).join("") : `<div class="alert" style="color:var(--muted)">Nenhum alerta</div>`;
+  } catch (e) { console.error(e); }
+}
+refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

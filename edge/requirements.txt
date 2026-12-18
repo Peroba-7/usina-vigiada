@@ -1,0 +1,2 @@
+pymodbus==3.11.4  # 3.12+ migra para a API SimData (v4)
+paho-mqtt==2.2.0
