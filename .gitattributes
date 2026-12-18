@@ -1,0 +1,4 @@
+# Mantém finais de linha LF: os arquivos rodam em containers Linux e no gateway
+* text=auto eol=lf
+*.png binary
+*.ps1 text eol=crlf
